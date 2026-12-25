@@ -14,7 +14,7 @@ Official [SFXMint](https://sfxmint.com) audio plugin for [OhMyGame](https://gith
 In OhMyGame, open **Plugins › Discover**, filter by **Audio**, and install **SFXMint**, or run:
 
 ```bash
-omg plugin add flreey/sfxmint
+omg plugin add sfxmint/sfxmint
 ```
 
 Configure your SFXMint API key (needed for downloading files and AI generation; searching & auditioning work without a key):
