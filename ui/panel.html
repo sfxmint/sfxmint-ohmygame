@@ -1,0 +1,603 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="/_ohmygame/plugin-ui.css">
+<script type="module" src="/_ohmygame/ui/1/index.js"></script>
+<style>
+  .tabs { display: flex; gap: 4px; }
+  .tab {
+    border: 1px solid var(--color-border);
+    background: transparent;
+    color: var(--color-text-secondary);
+    border-radius: var(--radius-sm, 6px);
+    padding: 4px 10px;
+    font: inherit;
+    font-size: var(--text-xs, 11px);
+    font-weight: 500;
+    cursor: pointer;
+  }
+  .tab:hover { background: var(--color-hover); color: var(--color-text); }
+  .tab.active {
+    background: var(--color-ink);
+    border-color: var(--color-ink);
+    color: var(--color-bg);
+  }
+  .controls { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .controls omg-input { flex: 1 1 140px; }
+  .controls omg-select { flex: 0 1 130px; }
+  .loop-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: var(--text-xs, 11px);
+    color: var(--color-text-secondary);
+    cursor: pointer;
+    user-select: none;
+    white-space: nowrap;
+  }
+  main { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; }
+  .row {
+    display: grid;
+    grid-template-columns: 30px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 8px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md, 8px);
+    background: transparent;
+    cursor: grab;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .row:active { cursor: grabbing; }
+  .row:hover { background: var(--color-hover); }
+  .row.selected { border-color: var(--color-ink); background: var(--color-selected, var(--color-hover)); }
+  .play-btn {
+    width: 28px;
+    height: 28px;
+    border-radius: 999px;
+    border: 1px solid var(--color-border);
+    background: var(--color-fill);
+    color: var(--color-text);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    font-size: 11px;
+    padding: 0;
+  }
+  .play-btn:hover { border-color: var(--color-ink); }
+  .play-btn.playing {
+    background: #1cc89a;
+    border-color: #1cc89a;
+    color: #0d1412;
+  }
+  .info { min-width: 0; display: grid; gap: 2px; }
+  .title { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .meta { color: var(--color-text-secondary); font-size: var(--text-xs, 11px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .badges { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+  .badge {
+    font-size: 10px;
+    line-height: 1;
+    padding: 3px 6px;
+    border-radius: 999px;
+    background: var(--color-fill);
+    color: var(--color-text-secondary);
+  }
+  .badge.loop { color: #19b88d; }
+  footer { padding: 8px 12px 16px; color: var(--color-text-secondary); text-align: center; display: flex; flex-direction: column; align-items: center; gap: 8px; font-size: var(--text-xs, 11px); }
+  .error-text { max-width: 520px; color: var(--color-danger); overflow-wrap: anywhere; }
+  .detail { display: grid; gap: 8px; }
+  .detail-head { display: flex; align-items: start; justify-content: space-between; gap: 8px; }
+  .detail-title { font-weight: 600; overflow-wrap: anywhere; }
+  .detail-sub { color: var(--color-text-secondary); font-size: var(--text-xs, 11px); overflow-wrap: anywhere; }
+  .detail-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .detail-actions a { color: var(--color-text-secondary); font-size: var(--text-xs, 11px); text-decoration: none; }
+  .detail-actions a:hover { color: var(--color-text); text-decoration: underline; }
+  .status { font-size: var(--text-xs, 11px); color: var(--color-text-secondary); overflow-wrap: anywhere; }
+  .status:empty { display: none; }
+  .status.error { color: var(--color-danger); }
+  .status a { color: inherit; text-decoration: underline; }
+</style>
+</head>
+<body>
+<omg-panel flush>
+  <div slot="header" style="display:grid;gap:6px;width:100%;">
+    <div class="tabs" role="tablist">
+      <button type="button" class="tab active" data-tab="sfx" role="tab" aria-selected="true"></button>
+      <button type="button" class="tab" data-tab="music" role="tab" aria-selected="false"></button>
+      <button type="button" class="tab" data-tab="sets" role="tab" aria-selected="false"></button>
+    </div>
+    <div class="controls" id="controls">
+      <omg-input id="query" type="search"></omg-input>
+      <omg-select id="filter" value="all"></omg-select>
+      <label class="loop-toggle" id="loop-wrap"><input type="checkbox" id="loop-only"> <span id="loop-label"></span></label>
+    </div>
+  </div>
+
+  <main id="list" aria-live="polite"></main>
+  <footer id="footer"></footer>
+
+  <section slot="footer" id="detail" class="detail" hidden>
+    <div class="detail-head">
+      <div>
+        <div id="detail-title" class="detail-title"></div>
+        <div id="detail-sub" class="detail-sub"></div>
+      </div>
+      <omg-button id="close" variant="ghost" size="sm" icon>×</omg-button>
+    </div>
+    <div class="detail-actions">
+      <omg-select id="format" value="wav"></omg-select>
+      <omg-button id="add" variant="primary" size="sm"></omg-button>
+      <omg-button id="send" size="sm"></omg-button>
+      <a id="open" target="_blank" rel="noreferrer"></a>
+    </div>
+    <div id="status" class="status"></div>
+  </section>
+</omg-panel>
+<script type="module">
+  const TEXT = {
+    en: {
+      tabs: { sfx: "SFX", music: "BGM", sets: "Sets" },
+      searchSfx: "Search 12,400+ CC0 SFX, e.g. coin, jump, sword",
+      searchMusic: "Search 532 seamless BGM tracks, e.g. boss, lofi",
+      searchSets: "Filter 38 curated game sound sets…",
+      loopOnly: "Loop",
+      loading: "Loading…",
+      none: "No matching sounds",
+      retry: "Retry",
+      add: "Add to project",
+      addSet: "Add whole set",
+      adding: "Downloading…",
+      added: (file) => `Added ${file}`,
+      sendToChat: "Send to chat",
+      sentToChat: "Sent to chat",
+      open: "Open on SFXMint",
+      close: "Close",
+      cc0: "CC0 1.0",
+      roles: (n) => `${n} roles`,
+      sfxFormats: { wav: "WAV (Trimmed)", mp3: "MP3 (Trimmed)", ogg: "OGG" },
+      musicFormats: { loop: "Loop WAV", full: "Full WAV", mp3: "MP3" },
+      sfxCategories: {
+        all: "All categories", "retro-game": "Retro Game", ui: "UI", impact: "Impact", weapon: "Weapon",
+        magic: "Magic", scifi: "Sci-Fi", footsteps: "Footsteps", door: "Door", nature: "Nature",
+        water: "Water", animal: "Animal", mechanical: "Mechanical", vehicle: "Vehicle", ambience: "Ambience",
+      },
+      musicCollections: {
+        all: "All genres", "8-bit-chiptune": "8-Bit & Chiptune", "boss-battle": "Boss & Battle",
+        "fantasy-rpg": "Fantasy & RPG", "sci-fi-cyberpunk": "Sci-Fi & Cyberpunk", "action-arcade": "Action & Arcade",
+        "game-menu-lobby": "Menu & Lobby", "casual-puzzle": "Casual & Puzzle", "horror-dark": "Horror & Dark",
+        "ambient-exploration": "Ambient & Exploration", "lofi-chill": "Lo-Fi & Chill", "cinematic-epic": "Cinematic & Epic",
+      },
+    },
+    "zh-CN": {
+      tabs: { sfx: "音效", music: "BGM", sets: "游戏包" },
+      searchSfx: "搜索 12,400+ CC0 音效，如 coin、jump、sword",
+      searchMusic: "搜索 532 首无缝循环 BGM，如 boss、chiptune",
+      searchSets: "筛选 38 套精选游戏音效包…",
+      loopOnly: "仅循环",
+      loading: "加载中…",
+      none: "没有匹配的声音",
+      retry: "重试",
+      add: "添加到项目",
+      addSet: "下载整套音效包",
+      adding: "正在下载…",
+      added: (file) => `已添加 ${file}`,
+      sendToChat: "发送到对话框",
+      sentToChat: "已发送到对话框",
+      open: "在 SFXMint 打开",
+      close: "关闭",
+      cc0: "CC0 1.0",
+      roles: (n) => `${n} 个角色`,
+      sfxFormats: { wav: "WAV（去静音）", mp3: "MP3（去静音）", ogg: "OGG" },
+      musicFormats: { loop: "无缝循环 WAV", full: "完整 WAV", mp3: "MP3" },
+      sfxCategories: {
+        all: "全部分类", "retro-game": "复古游戏", ui: "界面 UI", impact: "打击碰撞", weapon: "武器",
+        magic: "魔法", scifi: "科幻", footsteps: "脚步声", door: "门窗", nature: "自然",
+        water: "水流", animal: "动物", mechanical: "机械", vehicle: "载具", ambience: "环境音",
+      },
+      musicCollections: {
+        all: "全部风格", "8-bit-chiptune": "8-Bit 芯片", "boss-battle": "Boss 战斗",
+        "fantasy-rpg": "奇幻 RPG", "sci-fi-cyberpunk": "科幻赛博", "action-arcade": "动作街机",
+        "game-menu-lobby": "菜单大厅", "casual-puzzle": "休闲解谜", "horror-dark": "恐怖暗黑",
+        "ambient-exploration": "探索氛围", "lofi-chill": "Lo-Fi 轻松", "cinematic-epic": "史诗配乐",
+      },
+    },
+  };
+  const text = TEXT[document.documentElement.lang] ?? TEXT.en;
+
+  const tabs = [...document.querySelectorAll(".tab")];
+  const query = document.getElementById("query");
+  const filter = document.getElementById("filter");
+  const loopWrap = document.getElementById("loop-wrap");
+  const loopOnly = document.getElementById("loop-only");
+  const loopLabel = document.getElementById("loop-label");
+  const list = document.getElementById("list");
+  const footer = document.getElementById("footer");
+  const detail = document.getElementById("detail");
+  const detailTitle = document.getElementById("detail-title");
+  const detailSub = document.getElementById("detail-sub");
+  const formatSelect = document.getElementById("format");
+  const addButton = document.getElementById("add");
+  const sendButton = document.getElementById("send");
+  const openLink = document.getElementById("open");
+  const closeButton = document.getElementById("close");
+  const status = document.getElementById("status");
+
+  for (const button of tabs) button.textContent = text.tabs[button.dataset.tab];
+  loopLabel.textContent = text.loopOnly;
+  sendButton.textContent = text.sendToChat;
+  openLink.textContent = text.open;
+  closeButton.setAttribute("aria-label", text.close);
+
+  let mode = "sfx";
+  let requestSeq = 0;
+  let selected = null;
+  let busyKey = null;
+  let cachedSets = null;
+  const feedback = new Map();
+
+  const player = new Audio();
+  player.preload = "none";
+  let playingUrl = null;
+  let playingButton = null;
+
+  function stopAudio() {
+    player.pause();
+    player.removeAttribute("src");
+    player.load();
+    if (playingButton) {
+      playingButton.classList.remove("playing");
+      playingButton.textContent = "▶";
+    }
+    playingUrl = null;
+    playingButton = null;
+  }
+
+  player.addEventListener("ended", stopAudio);
+  player.addEventListener("error", stopAudio);
+
+  function togglePlay(url, button) {
+    if (!url) return;
+    if (playingUrl === url) {
+      stopAudio();
+      return;
+    }
+    stopAudio();
+    playingUrl = url;
+    playingButton = button;
+    button.classList.add("playing");
+    button.textContent = "■";
+    player.src = url;
+    player.play().catch(() => stopAudio());
+  }
+
+  function formatMs(ms) {
+    if (!Number.isFinite(ms) || ms <= 0) return "";
+    return ms < 1000 ? `${Math.round(ms)}ms` : `${(ms / 1000).toFixed(1)}s`;
+  }
+
+  function itemKey(item) {
+    return `${item.kind ?? "set"}:${item.slug ?? item.id}`;
+  }
+
+  function dragPayload(item) {
+    if (mode === "sets") {
+      return {
+        name: item.name,
+        text: `SFXMint game sound set: ${item.name} (id: ${item.id}, ${item.roles.length} roles, CC0 1.0, ${item.pageUrl}). Use sfxmint_add_set to download it.`,
+      };
+    }
+    const kindLabel = item.kind === "music" ? "CC0 BGM" : "CC0 SFX";
+    return {
+      name: item.title,
+      text: `SFXMint ${kindLabel}: ${item.title} (slug: ${item.slug}, kind: ${item.kind}, ${item.pageUrl}). Use sfxmint_add to download it.`,
+    };
+  }
+
+  function publishState() {
+    if (!selected) {
+      omg.state("", null);
+      return;
+    }
+    if (mode === "sets") {
+      omg.state(`Selected SFXMint sound set "${selected.name}" (id ${selected.id})`, { selected });
+    } else {
+      omg.state(`Selected SFXMint ${selected.kind} "${selected.title}" (slug ${selected.slug})`, { selected });
+    }
+  }
+
+  function renderStatus(message, isError) {
+    status.replaceChildren();
+    if (!message) return;
+    status.className = isError ? "status error" : "status";
+    const parts = String(message).split(/(https:\/\/[^\s)]+)/g);
+    for (const part of parts) {
+      if (part.startsWith("https://")) {
+        const a = document.createElement("a");
+        a.href = part;
+        a.target = "_blank";
+        a.rel = "noreferrer";
+        a.textContent = part;
+        status.append(a);
+      } else if (part) {
+        status.append(document.createTextNode(part));
+      }
+    }
+  }
+
+  function syncOptionsForMode() {
+    const map = mode === "sfx" ? text.sfxCategories : text.musicCollections;
+    filter.replaceChildren(...Object.entries(map).map(([value, label]) => new Option(label, value, value === "all", value === "all")));
+    filter.value = "all";
+    filter.hidden = mode === "sets";
+    loopWrap.hidden = mode === "sets";
+    loopOnly.checked = mode === "music";
+    query.setAttribute("placeholder", mode === "sfx" ? text.searchSfx : mode === "music" ? text.searchMusic : text.searchSets);
+  }
+
+  function syncDetail() {
+    if (!selected) return;
+    const key = itemKey(selected);
+    const isBusy = busyKey === key;
+    addButton.textContent = isBusy ? text.adding : mode === "sets" ? text.addSet : text.add;
+    addButton.disabled = busyKey !== null;
+    const formats = mode === "music" ? text.musicFormats : text.sfxFormats;
+    const allowed = Object.entries(formats).filter(([v]) => mode !== "sfx" || v !== "ogg" || selected.hasOgg);
+    const current = formatSelect.value;
+    formatSelect.replaceChildren(...allowed.map(([value, label]) => new Option(label, value, value === current, value === current)));
+    if (!allowed.some(([value]) => value === current)) formatSelect.value = allowed[0][0];
+    const note = feedback.get(key);
+    renderStatus(note?.text ?? "", Boolean(note?.error));
+  }
+
+  function showDetail(item, row) {
+    selected = item;
+    for (const node of list.querySelectorAll(".row.selected")) node.classList.remove("selected");
+    row?.classList.add("selected");
+    if (mode === "sets") {
+      detailTitle.textContent = item.name;
+      detailSub.textContent = `${text.roles(item.roles.length)} · ${item.tagline} · ${text.cc0}`;
+    } else if (item.kind === "music") {
+      detailTitle.textContent = item.title;
+      detailSub.textContent = [
+        item.collection,
+        item.bpm ? `${item.bpm} BPM` : "",
+        item.hasLoop ? `Loop ${formatMs(item.loopDurationMs ?? item.durationMs)}` : formatMs(item.durationMs),
+        item.lufs != null ? `${item.lufs} LUFS` : "",
+        text.cc0,
+      ].filter(Boolean).join(" · ");
+    } else {
+      detailTitle.textContent = item.title;
+      detailSub.textContent = [
+        item.category,
+        formatMs(item.trimmedMs ?? item.durationMs),
+        item.loopable ? "Loop" : "",
+        item.rmsDbfs != null ? `${item.rmsDbfs.toFixed(1)} dBFS` : "",
+        text.cc0,
+      ].filter(Boolean).join(" · ");
+    }
+    openLink.href = item.pageUrl;
+    detail.hidden = false;
+    syncDetail();
+    publishState();
+  }
+
+  function report(item, message, error = false) {
+    const key = itemKey(item);
+    feedback.set(key, { text: message, error });
+    if (selected && itemKey(selected) === key) syncDetail();
+  }
+
+  async function addSelected() {
+    if (!selected || busyKey !== null) return;
+    const target = selected;
+    const key = itemKey(target);
+    busyKey = key;
+    feedback.delete(key);
+    syncDetail();
+    try {
+      let result;
+      if (mode === "sets") {
+        result = await omg.call(
+          "sfxmint_add_set",
+          { id: target.id, format: formatSelect.value || "wav", trimmed: true },
+          ({ message }) => { if (message) report(target, message); },
+        );
+        report(target, result.text.split("\n")[0]);
+      } else if (target.kind === "music") {
+        const variant = formatSelect.value || "loop";
+        result = await omg.call(
+          "sfxmint_add",
+          { slug: target.slug, kind: "music", variant, format: variant === "mp3" ? "mp3" : "wav" },
+          ({ message }) => { if (message) report(target, message); },
+        );
+        const file = (result.data?.file ?? result.files?.[0] ?? target.slug).split(/[\\/]/).pop();
+        report(target, text.added(file));
+      } else {
+        const fmt = formatSelect.value || "wav";
+        result = await omg.call(
+          "sfxmint_add",
+          { slug: target.slug, kind: "sfx", format: fmt, trimmed: fmt !== "ogg" },
+          ({ message }) => { if (message) report(target, message); },
+        );
+        const file = (result.data?.file ?? result.files?.[0] ?? target.slug).split(/[\\/]/).pop();
+        report(target, text.added(file));
+      }
+    } catch (error) {
+      report(target, error.message, true);
+    } finally {
+      busyKey = null;
+      syncDetail();
+    }
+  }
+
+  function renderItems(items) {
+    list.replaceChildren();
+    if (!items.length) {
+      footer.textContent = text.none;
+      return;
+    }
+    footer.textContent = "";
+    for (const item of items) {
+      const row = document.createElement("div");
+      row.className = "row";
+      if (selected && itemKey(selected) === itemKey(item)) row.classList.add("selected");
+
+      const playBtn = document.createElement("button");
+      playBtn.type = "button";
+      playBtn.className = "play-btn";
+      if (mode === "sets") {
+        playBtn.textContent = "♪";
+        playBtn.disabled = true;
+      } else {
+        playBtn.textContent = playingUrl === item.mp3Url ? "■" : "▶";
+        if (playingUrl === item.mp3Url) playBtn.classList.add("playing");
+        playBtn.addEventListener("click", (event) => {
+          event.stopPropagation();
+          togglePlay(item.mp3Url, playBtn);
+        });
+      }
+
+      const info = document.createElement("div");
+      info.className = "info";
+      const title = document.createElement("div");
+      title.className = "title";
+      title.textContent = mode === "sets" ? item.name : item.title;
+      const meta = document.createElement("div");
+      meta.className = "meta";
+      if (mode === "sets") {
+        meta.textContent = `${item.id} · ${item.tagline}`;
+      } else if (item.kind === "music") {
+        meta.textContent = [item.collection, item.bpm ? `${item.bpm} BPM` : "", item.keyscale].filter(Boolean).join(" · ");
+      } else {
+        meta.textContent = item.description || item.category;
+      }
+      info.append(title, meta);
+
+      const badges = document.createElement("div");
+      badges.className = "badges";
+      if (mode === "sets") {
+        const b = document.createElement("span");
+        b.className = "badge";
+        b.textContent = text.roles(item.roles.length);
+        badges.append(b);
+      } else {
+        const len = formatMs(item.kind === "music" ? (item.loopDurationMs ?? item.durationMs) : (item.trimmedMs ?? item.durationMs));
+        if (len) {
+          const b = document.createElement("span");
+          b.className = "badge";
+          b.textContent = len;
+          badges.append(b);
+        }
+        if ((item.kind === "music" && item.hasLoop) || (item.kind === "sfx" && item.loopable)) {
+          const loopBadge = document.createElement("span");
+          loopBadge.className = "badge loop";
+          loopBadge.textContent = "Loop";
+          badges.append(loopBadge);
+        }
+      }
+
+      row.append(playBtn, info, badges);
+      row.addEventListener("click", () => showDetail(item, row));
+      omg.drag(row, () => dragPayload(item));
+      list.append(row);
+    }
+  }
+
+  async function load() {
+    const mine = ++requestSeq;
+    footer.textContent = text.loading;
+    try {
+      let items = [];
+      if (mode === "sfx") {
+        const result = await omg.call("sfxmint_search", {
+          query: query.value || "",
+          category: filter.value || "all",
+          ...(loopOnly.checked ? { loop: true } : {}),
+          limit: 24,
+        });
+        items = result.data?.items ?? [];
+      } else if (mode === "music") {
+        const result = await omg.call("sfxmint_music", {
+          query: query.value || "",
+          collection: filter.value || "all",
+          loopOnly: loopOnly.checked,
+          limit: 24,
+        });
+        items = result.data?.tracks ?? [];
+      } else {
+        if (!cachedSets) {
+          const result = await omg.call("sfxmint_sets", {});
+          cachedSets = result.data?.sets ?? [];
+        }
+        const q = (query.value || "").trim().toLowerCase();
+        items = q
+          ? cachedSets.filter((s) => `${s.id} ${s.name} ${s.tagline} ${s.useFor}`.toLowerCase().includes(q))
+          : cachedSets;
+      }
+      if (mine !== requestSeq) return;
+      renderItems(items);
+    } catch (error) {
+      if (mine !== requestSeq) return;
+      list.replaceChildren();
+      footer.replaceChildren();
+      const err = document.createElement("div");
+      err.className = "error-text";
+      err.textContent = error.message;
+      const retry = document.createElement("omg-button");
+      retry.setAttribute("size", "sm");
+      retry.textContent = text.retry;
+      retry.addEventListener("click", () => void load());
+      footer.append(err, retry);
+    }
+  }
+
+  for (const button of tabs) {
+    button.addEventListener("click", () => {
+      const next = button.dataset.tab;
+      if (next === mode) return;
+      stopAudio();
+      mode = next;
+      selected = null;
+      detail.hidden = true;
+      publishState();
+      for (const b of tabs) {
+        const active = b.dataset.tab === mode;
+        b.classList.toggle("active", active);
+        b.setAttribute("aria-selected", String(active));
+      }
+      syncOptionsForMode();
+      void load();
+    });
+  }
+
+  let debounce;
+  query.addEventListener("input", () => {
+    clearTimeout(debounce);
+    debounce = setTimeout(() => void load(), 260);
+  });
+  filter.addEventListener("change", () => void load());
+  loopOnly.addEventListener("change", () => void load());
+  addButton.addEventListener("click", () => void addSelected());
+  sendButton.addEventListener("click", async () => {
+    if (!selected) return;
+    try {
+      await omg.attach(dragPayload(selected));
+      report(selected, text.sentToChat);
+    } catch (error) {
+      report(selected, error.message, true);
+    }
+  });
+  closeButton.addEventListener("click", () => {
+    selected = null;
+    detail.hidden = true;
+    for (const node of list.querySelectorAll(".row.selected")) node.classList.remove("selected");
+    publishState();
+  });
+
+  syncOptionsForMode();
+  void load();
+</script>
+</body>
+</html>
